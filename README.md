@@ -102,9 +102,8 @@ print("hello")
 
 ## 🧪 Tests
 
-```bash
 python -m pytest
-```
+
 
 Tested on Python 3.8–3.12 via GitHub Actions.
 
