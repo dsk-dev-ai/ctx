@@ -95,10 +95,18 @@ print("hello")
 
 ## 🧠 How it works
 
-1. **Scan** the folder, honoring `.gitignore` and skipping repos/binaries `node_modules`, `.venv`, etc.
+1. **Scan** the folder, honoring `.gitignore` and skipping repos, binaries, `node_modules`, `.venv`, etc.
 2. **Classify** every file by extension into 50+ languages.
 3. **Index** them, then **render** into one markdown file with clean code blocks.
 4. **Count** tokens and lines so you know your context size before you send it.
+
+## 🧪 Tests
+
+```bash
+python -m pytest
+```
+
+Tested on Python 3.8–3.12 via GitHub Actions.
 
 ## 🤝 Contributing
 
