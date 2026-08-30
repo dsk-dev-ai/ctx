@@ -86,10 +86,10 @@ _14 files bundled by ctx_
 
 ## src/main.py
 
-```python
-import os
-print("hello")
-```
+    ```python
+    import os
+    print("hello")
+    ```
 ```
 </details>
 
