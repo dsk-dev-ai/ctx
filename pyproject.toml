@@ -28,6 +28,7 @@ classifiers = [
 [project.urls]
 Homepage = "https://github.com/dsk-dev-ai/ctx"
 Repository = "https://github.com/dsk-dev-ai/ctx"
+Funding = "https://github.com/sponsors/dsk-dev-ai"
 
 [project.scripts]
 ctx = "ctx.cli:main"

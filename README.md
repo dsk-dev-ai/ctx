@@ -111,3 +111,5 @@ Open an issue or a PR. Want a new language or a smarter layout? It's one small m
 ## ⭐ Support
 
 If `ctx` saved you a copy-paste marathon, **give it a star** ⭐.
+
+Prefer to support the work directly? Consider [becoming a sponsor](https://github.com/sponsors/dsk-dev-ai) on GitHub — every bit helps keep `ctx` free and dependency-free.
