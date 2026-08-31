@@ -3,7 +3,7 @@ requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "ctx-cli"
+name = "repobundler"
 version = "1.0.0"
 description = "Pack any project into a single file for your AI/LLM context. Zero dependencies."
 readme = "README.md"

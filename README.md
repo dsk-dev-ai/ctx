@@ -1,7 +1,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/dependencies-ZERO-22c55e?style=flat-square" alt="zero deps">
   <img src="https://img.shields.io/badge/python-3.8+-4B8BBE?style=flat-square&logo=python&logoColor=white" alt="python">
-  <img src="https://img.shields.io/pypi/v/ctx-cli?style=flat-square" alt="pypi version">
+  <img src="https://img.shields.io/pypi/v/repobundler?style=flat-square" alt="pypi version">
   <a href="https://github.com/dsk-dev-ai/ctx/actions"><img src="https://img.shields.io/github/actions/workflow/status/dsk-dev-ai/ctx/ci.yml?style=flat-square" alt="CI"></a>
   <img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="MIT">
   <a href="https://github.com/users/dsk-dev-ai/packages/container/package/ctx"><img src="https://img.shields.io/badge/docker-ghcr-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker GHCR"></a>
@@ -37,7 +37,7 @@ ctx --clipboard           # straight to your clipboard
 ## 🔧 Install
 
 ```bash
-pip install ctx-cli
+pip install repobundler
 ```
 
 No dependencies. No compiled extensions. Python 3.8+.
