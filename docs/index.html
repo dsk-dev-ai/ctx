@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>ctx — Pack a project into one file for your AI</title>
+<meta name="description" content="Pack any project into a single markdown file and feed it straight to your AI. One command, zero dependencies, local-only.">
+<style>
+  :root {
+    --accent: #4B8BBE;
+    --accent2: #22c55e;
+    --bg: #0d1117;
+    --panel: #161b22;
+    --border: #21262d;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --code-bg: #0a0e14;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--accent2); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .container { max-width: 860px; margin: 0 auto; padding: 0 24px; }
+
+  nav { position: sticky; top: 0; z-index: 10; background: rgba(13,17,23,.85); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+  nav .container { display: flex; align-items: center; gap: 20px; height: 56px; }
+  nav .logo { font-weight: 700; font-size: 17px; color: var(--text); display: flex; align-items: center; gap: 8px; }
+  nav .logo .dot { width: 10px; height: 10px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent2)); }
+  nav a.link { color: var(--muted); font-size: 14px; }
+  nav a.link:hover { color: var(--text); text-decoration: none; }
+  nav .right { margin-left: auto; color: var(--muted); font-size: 13px; }
+
+  header.hero { padding: 64px 0 40px; text-align: center; }
+  header.hero h1 { font-size: 42px; margin: 0 0 12px; letter-spacing: -.02em; }
+  header.hero .tag { color: var(--accent2); font-weight: 600; }
+  header.hero p.lead { color: var(--muted); font-size: 18px; margin: 0 auto; max-width: 640px; }
+  header.hero .cta { margin-top: 28px; display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .btn { display: inline-block; padding: 10px 22px; border-radius: 8px; font-weight: 600; font-size: 15px; transition: transform .08s ease; }
+  .btn:hover { text-decoration: none; transform: translateY(-1px); }
+  .btn.primary { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #0d1117; }
+  .btn.ghost { border: 1px solid var(--border); color: var(--text); }
+  .badges { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 26px; }
+  .badges img { border-radius: 6px; }
+
+  section { padding: 40px 0; }
+  section h2 { font-size: 26px; margin: 0 0 20px; letter-spacing: -.01em; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+  section h3 { font-size: 19px; margin: 28px 0 10px; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 18px; transition: border-color .15s ease; }
+  .card:hover { border-color: var(--accent); }
+  .card .ic { font-size: 22px; }
+  .card h4 { margin: 8px 0 6px; font-size: 16px; }
+  .card p { margin: 0; color: var(--muted); font-size: 14px; }
+
+  pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; overflow-x: auto; font-size: 13.5px; font-family: ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, monospace; line-height: 1.55; }
+  code { font-family: ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, monospace; }
+  :not(pre) > code { background: var(--panel); border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; font-size: .88em; }
+
+  .install { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .install .prompt { color: var(--accent2); font-weight: 600; }
+  .install .cmd { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--text); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+
+  ul.feature-list { padding-left: 20px; }
+  ul.feature-list li { margin: 6px 0; color: var(--muted); }
+  ul.feature-list li strong { color: var(--text); }
+
+  ol.steps { counter-reset: step; list-style: none; padding-left: 0; }
+  ol.steps li { position: relative; padding: 12px 16px 12px 52px; margin: 8px 0; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; color: var(--muted); }
+  ol.steps li::before { counter-increment: step; content: counter(step); position: absolute; left: 14px; top: 12px; width: 24px; height: 24px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #0d1117; font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; }
+  ol.steps li strong { color: var(--text); }
+
+  footer { border-top: 1px solid var(--border); padding: 32px 0 48px; text-align: center; color: var(--muted); font-size: 14px; }
+  footer .hearts { color: #ea4aaa; }
+  footer a { color: var(--text); }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="container">
+    <a class="logo" href="/"><span class="dot"></span> ctx</a>
+    <a class="link" href="#features">Features</a>
+    <a class="link" href="#usage">Usage</a>
+    <a class="link" href="#how">How it works</a>
+    <span class="right">v1.0.1 · MIT · ZERO deps</span>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="container">
+    <h1>Pack a project into <span class="tag">one file</span> for your AI 🧳</h1>
+    <p class="lead">Bundle an entire codebase into a single clean markdown file — sized by tokens, ready to paste, save, or copy. Your code never leaves your machine.</p>
+    <div class="cta">
+      <a class="btn primary" href="#usage">Get started</a>
+      <a class="btn ghost" href="https://github.com/dsk-dev-ai/ctx">GitHub</a>
+    </div>
+    <div class="badges">
+      <img src="https://img.shields.io/badge/dependencies-ZERO-22c55e?style=flat-square" alt="zero deps">
+      <img src="https://img.shields.io/badge/python-3.8+-4B8BBE?style=flat-square&logo=python&logoColor=white" alt="python">
+      <img src="https://img.shields.io/pypi/v/repobundler?style=flat-square" alt="pypi version">
+      <img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="MIT">
+    </div>
+  </div>
+</header>
+
+<section id="features">
+  <div class="container">
+    <h2>Features</h2>
+    <div class="grid">
+      <div class="card"><div class="ic">📦</div><h4>One file, whole project</h4><p>File index + every source file in clean <code>```lang</code> blocks.</p></div>
+      <div class="card"><div class="ic">📊</div><h4>Token &amp; line counts</h4><p>Know exactly how much context you're sending.</p></div>
+      <div class="card"><div class="ic">🗂️</div><h4>Smart scanning</h4><p>Gitignore-aware, skips <code>node_modules</code>, binaries, <code>.git</code>.</p></div>
+      <div class="card"><div class="ic">🎛️</div><h4>Filters</h4><p><code>--exclude</code>, <code>--lang</code>, <code>--include</code>, <code>--max-files</code>.</p></div>
+      <div class="card"><div class="ic">📋</div><h4>Clipboard</h4><p><code>--clipboard</code> on macOS / Linux / Windows.</p></div>
+      <div class="card"><div class="ic">🌍</div><h4>50+ languages</h4><p>Tagged automatically from file extensions.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="install">
+  <div class="container">
+    <h2>Install</h2>
+    <div class="install"><span class="prompt">$</span><span class="cmd">pip install repobundler</span></div>
+    <p style="color:var(--muted);margin-top:12px;font-size:14px">The PyPI distribution is named <code>repobundler</code>, but the command stays <code>ctx</code>.</p>
+  </div>
+</section>
+
+<section id="usage">
+  <div class="container">
+    <h2>Usage</h2>
+<pre><code>ctx .                   # -> ./<folder>.ctx.md  (bundled, token-counted)
+ctx src -o project.md   # bundle just a subfolder
+ctx --lang python go    # only certain languages
+ctx --clipboard         # straight to your clipboard
+ctx --stats             # files / size / language breakdown</code></pre>
+    <h3>Options</h3>
+    <table>
+      <tr><th>Flag</th><th>Description</th></tr>
+      <tr><td><code>--output</code></td><td>Pick the output file</td></tr>
+      <tr><td><code>--stdout</code></td><td>Print to stdout / pipe anywhere</td></tr>
+      <tr><td><code>--clipboard</code></td><td>Copy the bundle to your clipboard</td></tr>
+      <tr><td><code>--no-header</code></td><td>Skip the title + file index</td></tr>
+      <tr><td><code>--files</code></td><td>Just list what would be bundled</td></tr>
+      <tr><td><code>--stats</code></td><td>Files / size / language breakdown</td></tr>
+      <tr><td><code>--lang</code></td><td>Restrict to certain languages (repeatable)</td></tr>
+      <tr><td><code>--exclude</code></td><td>Extra paths to skip (gitignore-style)</td></tr>
+      <tr><td><code>--include</code></td><td>Only matching file globs</td></tr>
+      <tr><td><code>--max-files N</code></td><td>Cap how many files are included</td></tr>
+    </table>
+  </div>
+</section>
+
+<section id="how">
+  <div class="container">
+    <h2>How it works</h2>
+    <ol class="steps">
+      <li><strong>Scan</strong> — the folder, honoring <code>.gitignore</code> and skipping repos, binaries, <code>node_modules</code>, <code>.venv</code>, etc.</li>
+      <li><strong>Classify</strong> — every file by extension into 50+ languages.</li>
+      <li><strong>Index + render</strong> — into one markdown file with clean code blocks.</li>
+      <li><strong>Count</strong> — tokens and lines so you know your context size before you send it.</li>
+    </ol>
+  </div>
+</section>
+
+<footer>
+  <div class="container">
+    <p><strong>ctx</strong> · <span class="hearts">❤️</span> free &amp; open source · MIT</p>
+    <p><a href="https://github.com/dsk-dev-ai/ctx">GitHub</a> · <a href="https://pypi.org/project/repobundler/">PyPI</a> · <a href="https://github.com/sponsors/dsk-dev-ai">Sponsor</a></p>
+  </div>
+</footer>
+
+</body>
+</html>
