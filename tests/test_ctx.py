@@ -1,4 +1,5 @@
 """Tests for ctx (zero-dependency project bundler)."""
+
 import os
 import sys
 import tempfile
@@ -6,8 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from ctx.core import (  # noqa: E402
-    DEFAULT_IGNORES,
+from ctx.core import (
     IgnoreMatcher,
     bundle,
     detect_language,
@@ -30,11 +30,13 @@ def _make_project(tree):
 
 
 def test_scan_basic():
-    root = _make_project({
-        "main.py": "import os\nprint('hi')\n",
-        "util.py": "x = 1\n",
-        "README.md": "# Hi\n",
-    })
+    root = _make_project(
+        {
+            "main.py": "import os\nprint('hi')\n",
+            "util.py": "x = 1\n",
+            "README.md": "# Hi\n",
+        }
+    )
     result = scan(root)
     rels = {f[3] for f in result.files}
     assert "main.py" in rels
@@ -43,11 +45,13 @@ def test_scan_basic():
 
 
 def test_scan_skips_default_ignores():
-    root = _make_project({
-        "app.py": "print(1)\n",
-        "node_modules/pkg.js": "x=1\n",
-        "__pycache__/cache.pyc": None,
-    })
+    root = _make_project(
+        {
+            "app.py": "print(1)\n",
+            "node_modules/pkg.js": "x=1\n",
+            "__pycache__/cache.pyc": None,
+        }
+    )
     result = scan(root)
     rels = {f[3] for f in result.files}
     assert "app.py" in rels
@@ -56,11 +60,13 @@ def test_scan_skips_default_ignores():
 
 
 def test_scan_respects_gitignore():
-    root = _make_project({
-        "app.py": "print(1)\n",
-        "secret.env": "API_KEY=123\n",
-        ".gitignore": "*.env\n",
-    })
+    root = _make_project(
+        {
+            "app.py": "print(1)\n",
+            "secret.env": "API_KEY=123\n",
+            ".gitignore": "*.env\n",
+        }
+    )
     result = scan(root)
     rels = {f[3] for f in result.files}
     assert "app.py" in rels
@@ -68,21 +74,25 @@ def test_scan_respects_gitignore():
 
 
 def test_scan_no_gitignore_flag():
-    root = _make_project({
-        "app.py": "print(1)\n",
-        "secret.env": "API_KEY=123\n",
-        ".gitignore": "*.env\n",
-    })
+    root = _make_project(
+        {
+            "app.py": "print(1)\n",
+            "secret.env": "API_KEY=123\n",
+            ".gitignore": "*.env\n",
+        }
+    )
     result = scan(root, no_gitignore=True)
     rels = {f[3] for f in result.files}
     assert "secret.env" in rels
 
 
 def test_scan_lang_filter():
-    root = _make_project({
-        "a.py": "print(1)\n",
-        "b.go": "package main\n",
-    })
+    root = _make_project(
+        {
+            "a.py": "print(1)\n",
+            "b.go": "package main\n",
+        }
+    )
     result = scan(root, lang=["python"])
     rels = {f[3] for f in result.files}
     assert "a.py" in rels
@@ -127,10 +137,12 @@ def test_line_count():
 
 
 def test_bundle_contains_files_and_index():
-    root = _make_project({
-        "main.py": "print('hi')\n",
-        "util.py": "def f():\n    return 1\n",
-    })
+    root = _make_project(
+        {
+            "main.py": "print('hi')\n",
+            "util.py": "def f():\n    return 1\n",
+        }
+    )
     result = scan(root)
     text = bundle(result, root, title="demo")
     assert "# demo" in text

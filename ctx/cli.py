@@ -1,4 +1,5 @@
 """ctx CLI - pack any project into one file for your AI/LLM context (zero deps)."""
+
 import argparse
 import os
 import sys
@@ -19,19 +20,42 @@ def build_parser():
         description="Pack any project into a single file for your AI/LLM context. Zero dependencies.",
     )
     p.add_argument("path", nargs="?", default=".", help="folder to bundle (default: .)")
-    p.add_argument("-o", "--output", help="write bundle to this file (default: <name>.ctx.md)")
-    p.add_argument("--no-header", action="store_true", help="omit the title + file index header")
-    p.add_argument("-x", "--exclude", action="append", default=[],
-                   help="extra gitignore-style path to exclude (repeatable)")
-    p.add_argument("--no-gitignore", action="store_true", help="ignore .gitignore files")
-    p.add_argument("--lang", action="append", default=[], help="only these languages (repeatable)")
-    p.add_argument("--include", action="append", default=[],
-                   help="only these file globs (repeatable)")
+    p.add_argument(
+        "-o", "--output", help="write bundle to this file (default: <name>.ctx.md)"
+    )
+    p.add_argument(
+        "--no-header", action="store_true", help="omit the title + file index header"
+    )
+    p.add_argument(
+        "-x",
+        "--exclude",
+        action="append",
+        default=[],
+        help="extra gitignore-style path to exclude (repeatable)",
+    )
+    p.add_argument(
+        "--no-gitignore", action="store_true", help="ignore .gitignore files"
+    )
+    p.add_argument(
+        "--lang", action="append", default=[], help="only these languages (repeatable)"
+    )
+    p.add_argument(
+        "--include",
+        action="append",
+        default=[],
+        help="only these file globs (repeatable)",
+    )
     p.add_argument("--max-files", type=int, help="cap the number of files bundled")
-    p.add_argument("--clipboard", action="store_true", help="copy the bundle to the clipboard")
+    p.add_argument(
+        "--clipboard", action="store_true", help="copy the bundle to the clipboard"
+    )
     p.add_argument("--stdout", action="store_true", help="print the bundle to stdout")
-    p.add_argument("--files", action="store_true", help="list the files that would be bundled")
-    p.add_argument("--stats", action="store_true", help="print a summary of files/lang/size only")
+    p.add_argument(
+        "--files", action="store_true", help="list the files that would be bundled"
+    )
+    p.add_argument(
+        "--stats", action="store_true", help="print a summary of files/lang/size only"
+    )
     p.add_argument("--version", action="version", version=f"ctx {__version__}")
     return p
 
@@ -42,11 +66,13 @@ def _root(path):
 
 def _copy(text):
     import subprocess
+
     try:
         if sys.platform == "darwin":
             subprocess.run(["pbcopy"], input=text.encode(), check=False)
         elif os.name == "nt":
             import ctypes
+
             ctypes.windll.user32.OpenClipboard(0)
             ctypes.windll.user32.EmptyClipboard()
             ctypes.windll.user32.SetClipboardData(13, ctypes.c_wchar_p(text))
@@ -64,8 +90,10 @@ def _copy(text):
 
 
 def cmd_bundle(args, result, root):
-    print(f"\n  {len(result.files)} files  ·  {result.binary_skipped} binary skipped  ·  {result.skipped} ignored",
-          file=sys.stderr)
+    print(
+        f"\n  {len(result.files)} files  ·  {result.binary_skipped} binary skipped  ·  {result.skipped} ignored",
+        file=sys.stderr,
+    )
     if not result.files:
         print("  nothing to bundle", file=sys.stderr)
         sys.exit(1)

@@ -1,6 +1,6 @@
 """Core bundling logic for ctx (zero-dependency, stdlib only)."""
+
 import fnmatch
-import mimetypes
 import os
 import re
 from pathlib import Path
@@ -10,18 +10,60 @@ from pathlib import Path
 # ---------------------------------------------------------------------------
 
 DEFAULT_IGNORES = {
-    ".git", ".hg", ".svn",
-    "node_modules", "__pycache__", ".venv", "venv", ".tox", ".mypy_cache",
-    ".pytest_cache", "dist", "build", ".eggs",
-    ".idea", ".vscode",
+    ".git",
+    ".hg",
+    ".svn",
+    "node_modules",
+    "__pycache__",
+    ".venv",
+    "venv",
+    ".tox",
+    ".mypy_cache",
+    ".pytest_cache",
+    "dist",
+    "build",
+    ".eggs",
+    ".idea",
+    ".vscode",
 }
 
 EXTENSION_IGNORES = {
-    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".svg", ".bmp",
-    ".ttf", ".otf", ".woff", ".woff2", ".eot",
-    ".zip", ".gz", ".tar", ".bz2", ".xz", ".7z", ".rar", ".whl",
-    ".mp3", ".mp4", ".avi", ".mov", ".pdf", ".doc", ".docx",
-    ".pyc", ".pyo", ".so", ".dll", ".dylib", ".class", ".o", ".a",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".gif",
+    ".webp",
+    ".ico",
+    ".svg",
+    ".bmp",
+    ".ttf",
+    ".otf",
+    ".woff",
+    ".woff2",
+    ".eot",
+    ".zip",
+    ".gz",
+    ".tar",
+    ".bz2",
+    ".xz",
+    ".7z",
+    ".rar",
+    ".whl",
+    ".mp3",
+    ".mp4",
+    ".avi",
+    ".mov",
+    ".pdf",
+    ".doc",
+    ".docx",
+    ".pyc",
+    ".pyo",
+    ".so",
+    ".dll",
+    ".dylib",
+    ".class",
+    ".o",
+    ".a",
 }
 
 
@@ -91,7 +133,7 @@ class IgnoreMatcher:
             # match against the file relative to its local gitignore, and global
             candidates = [rel]
             if scope and rel.startswith(scope + "/"):
-                candidates.append(rel[len(scope):].lstrip("/"))
+                candidates.append(rel[len(scope) :].lstrip("/"))
             for cand in candidates:
                 if self._match(pat, cand, p.is_dir()):
                     matched = not negated
@@ -118,33 +160,65 @@ class IgnoreMatcher:
 # ---------------------------------------------------------------------------
 
 LANG_BY_EXT = {
-    ".py": "Python", ".pyi": "Python",
-    ".js": "JavaScript", ".mjs": "JavaScript", ".cjs": "JavaScript",
-    ".ts": "TypeScript", ".tsx": "TypeScript",
+    ".py": "Python",
+    ".pyi": "Python",
+    ".js": "JavaScript",
+    ".mjs": "JavaScript",
+    ".cjs": "JavaScript",
+    ".ts": "TypeScript",
+    ".tsx": "TypeScript",
     ".jsx": "JavaScript",
     ".go": "Go",
     ".rs": "Rust",
     ".rb": "Ruby",
     ".php": "PHP",
     ".java": "Java",
-    ".kt": "Kotlin", ".kts": "Kotlin",
+    ".kt": "Kotlin",
+    ".kts": "Kotlin",
     ".swift": "Swift",
     ".dart": "Dart",
-    ".c": "C", ".h": "C",
-    ".cpp": "C++", ".cc": "C++", ".hpp": "C++", ".cxx": "C++",
+    ".c": "C",
+    ".h": "C",
+    ".cpp": "C++",
+    ".cc": "C++",
+    ".hpp": "C++",
+    ".cxx": "C++",
     ".cs": "C#",
-    ".sh": "Shell", ".bash": "Shell", ".zsh": "Shell",
+    ".sh": "Shell",
+    ".bash": "Shell",
+    ".zsh": "Shell",
     ".sql": "SQL",
-    ".md": "Markdown", ".markdown": "Markdown",
-    ".json": "JSON", ".toml": "TOML", ".yaml": "YAML", ".yml": "YAML",
-    ".xml": "XML", ".html": "HTML", ".css": "CSS",
-    ".scss": "SCSS", ".less": "LESS",
-    ".lua": "Lua", ".pl": "Perl", ".r": "R", ".ex": "Elixir", ".exs": "Elixir",
-    ".hs": "Haskell", ".scala": "Scala", ".clj": "Clojure",
-    ".zig": "Zig", ".v": "V", ".nim": "Nim", ".erl": "Erlang",
-    ".txt": "Text", ".ini": "INI", ".cfg": "Config",
-    ".dockerignore": "Config", ".gitignore": "Config", ".gitattributes": "Config",
-    ".env": "Env", ".editorconfig": "Config",
+    ".md": "Markdown",
+    ".markdown": "Markdown",
+    ".json": "JSON",
+    ".toml": "TOML",
+    ".yaml": "YAML",
+    ".yml": "YAML",
+    ".xml": "XML",
+    ".html": "HTML",
+    ".css": "CSS",
+    ".scss": "SCSS",
+    ".less": "LESS",
+    ".lua": "Lua",
+    ".pl": "Perl",
+    ".r": "R",
+    ".ex": "Elixir",
+    ".exs": "Elixir",
+    ".hs": "Haskell",
+    ".scala": "Scala",
+    ".clj": "Clojure",
+    ".zig": "Zig",
+    ".v": "V",
+    ".nim": "Nim",
+    ".erl": "Erlang",
+    ".txt": "Text",
+    ".ini": "INI",
+    ".cfg": "Config",
+    ".dockerignore": "Config",
+    ".gitignore": "Config",
+    ".gitattributes": "Config",
+    ".env": "Env",
+    ".editorconfig": "Config",
 }
 
 
@@ -188,14 +262,17 @@ def line_count(text):
 # Scanning
 # ---------------------------------------------------------------------------
 
+
 class ScanResult:
     def __init__(self):
-        self.files = []       # list of (Path, lang, size_bytes, relative)
+        self.files = []  # list of (Path, lang, size_bytes, relative)
         self.skipped = 0
         self.binary_skipped = 0
 
 
-def scan(root, extra_ignore=(), no_gitignore=False, lang=None, include=None, max_files=None):
+def scan(
+    root, extra_ignore=(), no_gitignore=False, lang=None, include=None, max_files=None
+):
     root = Path(root)
     ignores = IgnoreMatcher(root, extra=extra_ignore, no_gitignore=no_gitignore)
     ignores.load()
@@ -206,7 +283,8 @@ def scan(root, extra_ignore=(), no_gitignore=False, lang=None, include=None, max
     for dirpath, dirnames, filenames in os.walk(root):
         # prune default dirs
         dirnames[:] = [
-            d for d in dirnames
+            d
+            for d in dirnames
             if d not in DEFAULT_IGNORES and not ignores.ignored(Path(dirpath) / d)
         ]
         filenames.sort()
@@ -230,8 +308,9 @@ def scan(root, extra_ignore=(), no_gitignore=False, lang=None, include=None, max
                 result.skipped += 1
                 continue
             if include:
-                if not any(fnmatch.fnmatch(rel, pat) for pat in include) and \
-                   not any(fnmatch.fnmatch(os.path.basename(rel), pat) for pat in include):
+                if not any(fnmatch.fnmatch(rel, pat) for pat in include) and not any(
+                    fnmatch.fnmatch(os.path.basename(rel), pat) for pat in include
+                ):
                     result.skipped += 1
                     continue
             try:
@@ -249,6 +328,7 @@ def scan(root, extra_ignore=(), no_gitignore=False, lang=None, include=None, max
 # ---------------------------------------------------------------------------
 # Bundling
 # ---------------------------------------------------------------------------
+
 
 def bundle(scan_result, root, title=None, headers=True, max_bytes_per_file=None):
     """Render the scanned files into a single markdown string."""
@@ -274,7 +354,10 @@ def bundle(scan_result, root, title=None, headers=True, max_bytes_per_file=None)
             text = full.read_text(errors="replace")
         except OSError:
             continue
-        if max_bytes_per_file and len(text.encode("utf-8", "replace")) > max_bytes_per_file:
+        if (
+            max_bytes_per_file
+            and len(text.encode("utf-8", "replace")) > max_bytes_per_file
+        ):
             lines.append(f"\n## {rel}")
             lines.append("\n_(file exceeds size limit, skipped)_")
             continue
