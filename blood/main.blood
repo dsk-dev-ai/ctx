@@ -76,6 +76,14 @@ priv fn need_value(args: Vec<str>, i: u64, flag: str) -> Result<str, str> {
     .Ok(args[i + 1].clone())
 }
 
+priv fn parse_max_files(v: str) -> Result<u64, str> {
+    let n = std.num.parse_u64(v) catch {
+        std.Malformed { .. } => return .Err("argument --max-files: invalid integer value: '${v}'"),
+        std.Overflow { .. } => return .Err("argument --max-files: invalid integer value: '${v}'"),
+    }
+    .Ok(n)
+}
+
 priv fn parse_args(args: Vec<str>) -> Result<CliOptions, str> {
     let opts = default_options()
     let i: u64 = 0
@@ -97,6 +105,8 @@ priv fn parse_args(args: Vec<str>) -> Result<CliOptions, str> {
             opts.files = true
         } else if a == "--stats" {
             opts.stats = true
+        } else if a.starts_with("--output=") {
+            opts.output = a[9..a.len()].clone()
         } else if a == "-o" || a == "--output" {
             match need_value(args, i, a) {
                 .Ok(v) => {
@@ -105,6 +115,8 @@ priv fn parse_args(args: Vec<str>) -> Result<CliOptions, str> {
                 },
                 .Err(e) => return .Err(e),
             }
+        } else if a.starts_with("--exclude=") {
+            opts.excludes.push(a[10..a.len()].clone())
         } else if a == "-x" || a == "--exclude" {
             match need_value(args, i, a) {
                 .Ok(v) => {
@@ -113,6 +125,8 @@ priv fn parse_args(args: Vec<str>) -> Result<CliOptions, str> {
                 },
                 .Err(e) => return .Err(e),
             }
+        } else if a.starts_with("--lang=") {
+            opts.langs.push(a[7..a.len()].clone())
         } else if a == "--lang" {
             match need_value(args, i, a) {
                 .Ok(v) => {
@@ -121,6 +135,8 @@ priv fn parse_args(args: Vec<str>) -> Result<CliOptions, str> {
                 },
                 .Err(e) => return .Err(e),
             }
+        } else if a.starts_with("--include=") {
+            opts.includes.push(a[10..a.len()].clone())
         } else if a == "--include" {
             match need_value(args, i, a) {
                 .Ok(v) => {
@@ -129,14 +145,18 @@ priv fn parse_args(args: Vec<str>) -> Result<CliOptions, str> {
                 },
                 .Err(e) => return .Err(e),
             }
+        } else if a.starts_with("--max-files=") {
+            match parse_max_files(a[12..a.len()]) {
+                .Ok(n) => opts.max_files = .Some(n),
+                .Err(e) => return .Err(e),
+            }
         } else if a == "--max-files" {
             match need_value(args, i, a) {
                 .Ok(v) => {
-                    let n = std.num.parse_u64(v) catch {
-                        std.Malformed { .. } => return .Err("argument --max-files: invalid integer value: '${v}'"),
-                        std.Overflow { .. } => return .Err("argument --max-files: invalid integer value: '${v}'"),
+                    match parse_max_files(v) {
+                        .Ok(n) => opts.max_files = .Some(n),
+                        .Err(e) => return .Err(e),
                     }
-                    opts.max_files = .Some(n)
                     i += 1
                 },
                 .Err(e) => return .Err(e),
@@ -152,13 +172,26 @@ priv fn parse_args(args: Vec<str>) -> Result<CliOptions, str> {
 }
 
 priv fn base_name(path: str) -> str {
+    let is_windows = std.path.host_flavor() is .Windows
     let end = path.len()
-    while end > 0 && path.byte(end - 1) == '/' {
-        end -= 1
+    while end > 0 {
+        let b = path.byte(end - 1)
+        if b == '/' || (is_windows && b == '\\') {
+            end -= 1
+        } else {
+            break
+        }
     }
     let start = end
-    while start > 0 && path.byte(start - 1) != '/' {
+    while start > 0 {
+        let b = path.byte(start - 1)
+        if b == '/' || (is_windows && b == '\\') {
+            break
+        }
         start -= 1
+    }
+    if is_windows && start == 0 && end >= 2 && path.byte(1) == ':' {
+        return ""
     }
     path[start..end].clone()
 }
@@ -205,13 +238,10 @@ priv fn copy_to_clipboard(text: str) -> bool needs { std.sys.Process } {
         args.push("Set-Clipboard -Value ([Console]::In.ReadToEnd())")
         return copy_with_command("powershell", args, text)
     }
-    if std.os.target() is .Linux {
-        if copy_with_command("xclip", ["-selection", "clipboard"], text) {
-            return true
-        }
-        return copy_with_command("xsel", ["-b"], text)
+    if copy_with_command("xclip", ["-selection", "clipboard"], text) {
+        return true
     }
-    false
+    copy_with_command("xsel", ["-b"], text)
 }
 
 priv fn cmd_files(result: ScanResult) -> str {

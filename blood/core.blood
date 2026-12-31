@@ -113,26 +113,97 @@ priv fn detect_language(filename: str) -> str {
     }
 }
 
+priv fn scalar_values(s: str) -> Vec<u32> {
+    let out = Vec.new<u32>()
+    for c: u32 in s.chars() {
+        out.push(c)
+    }
+    out
+}
+
+priv fn bracket_end(pat: Vec<u32>, start: u64) -> Option<u64> {
+    let j = start
+    if j < pat.len() && pat[j] == 33 {
+        j += 1
+    }
+    if j < pat.len() && pat[j] == 93 {
+        j += 1
+    }
+    while j < pat.len() {
+        if pat[j] == 93 {
+            return .Some(j + 1)
+        }
+        j += 1
+    }
+    .None
+}
+
+priv fn bracket_class_matches(pat: Vec<u32>, start: u64, close: u64, tc: u32) -> bool {
+    let negated = false
+    let member_start = start
+    if start < close && pat[start] == 33 {
+        negated = true
+        member_start = start + 1
+    }
+    let matched = false
+    let k = member_start
+    while k < close {
+        if k + 2 < close && pat[k + 1] == 45 {
+            let lo = pat[k]
+            let hi = pat[k + 2]
+            if tc >= lo && tc <= hi {
+                matched = true
+            }
+            k += 3
+        } else {
+            if tc == pat[k] {
+                matched = true
+            }
+            k += 1
+        }
+    }
+    if negated { !matched } else { matched }
+}
+
 priv fn glob_match(pat: str, text: str) -> bool {
+    let p = scalar_values(pat)
+    let t = scalar_values(text)
     let pi = 0
     let ti = 0
     let star_pi = 0
     let star_ti = 0
     let has_star = false
-    while ti < text.len() {
-        if pi < pat.len() {
-            let pc = pat.byte(pi)
-            let tc = text.byte(ti)
-            if pc == '?' || pc == tc {
+    while ti < t.len() {
+        if pi < p.len() {
+            let pc = p[pi]
+            if pc == 63 {
                 pi += 1
                 ti += 1
                 continue
             }
-            if pc == '*' {
+            if pc == 42 {
                 has_star = true
                 star_pi = pi
                 star_ti = ti
                 pi += 1
+                continue
+            }
+            if pc == 91 {
+                let close = bracket_end(p, pi + 1)
+                if close is .Some(after) {
+                    if bracket_class_matches(p, pi + 1, after - 1, t[ti]) {
+                        pi = after
+                        ti += 1
+                        continue
+                    }
+                } else if p[pi] == t[ti] {
+                    pi += 1
+                    ti += 1
+                    continue
+                }
+            } else if pc == t[ti] {
+                pi += 1
+                ti += 1
                 continue
             }
         }
@@ -144,10 +215,10 @@ priv fn glob_match(pat: str, text: str) -> bool {
         }
         return false
     }
-    while pi < pat.len() && pat.byte(pi) == '*' {
+    while pi < p.len() && p[pi] == 42 {
         pi += 1
     }
-    pi == pat.len()
+    pi == p.len()
 }
 
 priv fn parse_ignore_pattern(line: str, base_rel: str, mut patterns: Vec<IgnorePattern>) {
@@ -256,26 +327,37 @@ priv fn read_file(path: str) -> Option<Vec<u8>> needs { std.sys.Fs } {
 
 priv fn read_text_lossy(path: str) -> Option<str> needs { std.sys.Fs } {
     match read_file(path) {
-        .Some(bytes) => .Some(bytes.into_str_lossy()),
+        .Some(bytes) => {
+            let raw = bytes.into_str_lossy()
+            let lf = std.text.replace(raw, "\r\n", "\n")
+            let normalized = std.text.replace(lf, "\r", "\n")
+            .Some(normalized)
+        },
         .None => .None,
     }
 }
 
 pub fn is_binary(path: str) -> bool needs { std.sys.Fs } {
-    match read_file(path) {
-        .Some(bytes) => {
-            let limit = if bytes.len() > 8192 { 8192 } else { bytes.len() }
-            let i = 0
-            while i < limit {
-                if bytes[i] == 0 {
-                    return true
-                }
-                i += 1
-            }
-            false
-        },
-        .None => true,
+    let fd = std.sys.Fs.open_os(std.path.OsPath.from_str(path), .Read) catch {
+        std.sys.IoError { .. } => return true,
     }
+    let buf = std.bytes.Bytes.new()
+    let _ = std.sys.Fs.read_at(fd, 0, 8192, mut buf) catch {
+        std.sys.IoError { .. } => {
+            std.sys.Fs.close_quiet(fd)
+            return true
+        },
+    }
+    std.sys.Fs.close_quiet(fd)
+    let bytes = buf.view_of()
+    let i = 0
+    while i < bytes.len() {
+        if bytes[i] == 0 {
+            return true
+        }
+        i += 1
+    }
+    false
 }
 
 priv fn join_rel(dir_rel: str, name: str) -> str {
@@ -284,7 +366,9 @@ priv fn join_rel(dir_rel: str, name: str) -> str {
 
 priv fn scan_reached(max_files: Option<u64>, count: u64) -> bool {
     if max_files is .Some(limit) {
-        return count >= limit
+        if limit > 0 {
+            return count >= limit
+        }
     }
     false
 }
@@ -328,19 +412,18 @@ priv fn walk(
     let dir_path = if rel_dir.is_empty() { root.clone() } else { std.path.join(root, rel_dir) }
     let entries = std.sys.Fs.list(dir_path) catch { std.sys.IoError { .. } => return }
     entries.sort_by { a, b => a.name.cmp(b.name) }
+    let child_dirs = Vec.new<str>()
     for e in entries {
         if scan_reached(max_files, result.files.len()) {
             return
         }
         if e.kind is .Dir {
-            if default_ignore_dir(e.name) {
-                continue
+            if !default_ignore_dir(e.name) {
+                let child_rel = join_rel(rel_dir, e.name)
+                if !matcher_ignored(matcher, child_rel, true) {
+                    child_dirs.push(child_rel)
+                }
             }
-            let child_rel = join_rel(rel_dir, e.name)
-            if matcher_ignored(matcher, child_rel, true) {
-                continue
-            }
-            walk(root, child_rel, mut result, matcher, langs, includes, max_files)
         } else if e.kind is .File || e.kind is .Symlink {
             let name = e.name
             let rel = join_rel(rel_dir, name)
@@ -372,6 +455,12 @@ priv fn walk(
             result.files.push(FileInfo { path: full, lang, size, rel })
         }
     }
+    for child_rel in child_dirs {
+        if scan_reached(max_files, result.files.len()) {
+            return
+        }
+        walk(root, child_rel, mut result, matcher, langs, includes, max_files)
+    }
 }
 
 pub fn scan(
@@ -391,10 +480,9 @@ pub fn scan(
 
 pub fn estimate_tokens(text: str) -> u64 {
     let runs: u64 = 0
-    let i = 0
     let in_ws = false
-    while i < text.len() {
-        if is_space_byte(text.byte(i)) {
+    for c: u32 in text.chars() {
+        if std.text.is_whitespace(std.text.Char(c)) {
             if !in_ws {
                 runs += 1
             }
@@ -402,7 +490,6 @@ pub fn estimate_tokens(text: str) -> u64 {
         } else {
             in_ws = false
         }
-        i += 1
     }
     runs + 1
 }
@@ -422,10 +509,6 @@ pub fn line_count(text: str) -> u64 {
     n
 }
 
-priv fn is_space_byte(b: u8) -> bool {
-    b == ' ' || b == '\n' || b == '\r' || b == '\t' || b == 11 || b == 12
-}
-
 priv fn trim_end_newlines(s: str) -> str {
     let end = s.len()
     while end > 0 && s.byte(end - 1) == '\n' {
@@ -436,8 +519,13 @@ priv fn trim_end_newlines(s: str) -> str {
 
 priv fn trim_end_whitespace(s: str) -> str {
     let end = s.len()
-    while end > 0 && is_space_byte(s.byte(end - 1)) {
-        end -= 1
+    while end > 0 {
+        let start = std.text.char_start_before(s, end)
+        let decoded = std.text.decode_char(s, start)
+        if !std.text.is_whitespace(decoded.c) {
+            break
+        }
+        end = start
     }
     s[0..end].clone()
 }
@@ -448,19 +536,37 @@ priv fn u64_text(n: u64) -> str {
     s
 }
 
+priv fn round_tenths(rem: u64, den: u64) -> u64 {
+    let scaled = rem * 10
+    let q = scaled / den
+    let r = scaled % den
+    let twice = r * 2
+    if twice > den {
+        return q + 1
+    }
+    if twice == den && q % 2 == 1 {
+        return q + 1
+    }
+    q
+}
+
 priv fn human_size(n: u64) -> str {
     if n < 1024 {
         return "${u64_text(n)}B"
     }
     if n < 1048576 {
-        let tenths = (n * 10 + 512) / 1024
-        let whole = tenths / 10
-        let frac = tenths % 10
+        let whole = n / 1024
+        let frac = round_tenths(n % 1024, 1024)
+        if frac == 10 {
+            return "${u64_text(whole + 1)}.0KB"
+        }
         return "${u64_text(whole)}.${u64_text(frac)}KB"
     }
-    let tenths = (n * 10 + 524288) / 1048576
-    let whole = tenths / 10
-    let frac = tenths % 10
+    let whole = n / 1048576
+    let frac = round_tenths(n % 1048576, 1048576)
+    if frac == 10 {
+        return "${u64_text(whole + 1)}.0MB"
+    }
     "${u64_text(whole)}.${u64_text(frac)}MB"
 }
 

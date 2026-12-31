@@ -162,3 +162,114 @@ test "parse args" {
     assert opts.max_files == .Some(5)
     assert opts.to_stdout
 }
+
+test "parse equals form options" {
+    let opts = match parse_args(["src", "--output=out.md", "--lang=python", "--include=*.py", "--exclude=tests", "--max-files=5"]) {
+        .Ok(v) => v,
+        .Err(_) => return,
+    }
+    assert opts.path == "src"
+    assert opts.output == "out.md"
+    assert opts.langs.len() == 1
+    assert opts.langs[0] == "python"
+    assert opts.includes.len() == 1
+    assert opts.includes[0] == "*.py"
+    assert opts.excludes.len() == 1
+    assert opts.excludes[0] == "tests"
+    assert opts.max_files == .Some(5)
+}
+
+test "zero max files means no cap" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("a.py", "a = 1\n")?
+        std.sys.write_text("b.py", "b = 2\n")?
+        let result = scan(".", [], true, [], [], .Some(0))
+        assert result.files.len() == 2
+    }
+}
+
+test "cap prefers current directory files" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("z.py", "z = 1\n")?
+        std.sys.Fs.make_dir_all("a")?
+        std.sys.write_text("a/a.py", "a = 1\n")?
+        let result = scan(".", [], true, [], [], .Some(1))
+        assert result.files.len() == 1
+        assert has_file(result, "z.py")
+        assert !has_file(result, "a/a.py")
+    }
+}
+
+test "glob bracket classes" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("a.py", "a = 1\n")?
+        std.sys.write_text("b.py", "b = 2\n")?
+        std.sys.write_text("c.py", "c = 3\n")?
+        let included = scan(".", [], true, [], ["[ab].py"], .None)
+        assert has_file(included, "a.py")
+        assert has_file(included, "b.py")
+        assert !has_file(included, "c.py")
+        let ranged = scan(".", [], true, [], ["[b-c].py"], .None)
+        assert !has_file(ranged, "a.py")
+        assert has_file(ranged, "b.py")
+        assert has_file(ranged, "c.py")
+        let negated = scan(".", [], true, [], ["[!a].py"], .None)
+        assert !has_file(negated, "a.py")
+        assert has_file(negated, "b.py")
+        assert has_file(negated, "c.py")
+    }
+}
+
+test "glob question matches one scalar" {
+    provide { std.sys.MemFs } {
+        let name = "\u{e9}.py"
+        std.sys.write_text(name, "x = 1\n")?
+        let result = scan(".", [], true, [], ["?.py"], .None)
+        assert has_file(result, name)
+    }
+}
+
+test "unicode whitespace token estimate" {
+    let nbsp = "\u{00A0}"
+    assert estimate_tokens("a${nbsp}b") == 2
+    assert estimate_tokens(nbsp) == 2
+}
+
+test "crlf normalized in text and bundles" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("crlf.txt", "a\r\nb\r\n")?
+        match read_text_lossy("crlf.txt") {
+            .Some(text) => assert text == "a\nb\n",
+            .None => assert false,
+        }
+        let result = scan(".", [], true, [], [], .None)
+        let text = bundle(result, "demo", "", true)
+        assert !text.contains("\r")
+        assert text.contains("a\nb")
+    }
+}
+
+test "human size ties to even" {
+    assert human_size(1280) == "1.2KB"
+    assert human_size(2304) == "2.2KB"
+    assert human_size(1792) == "1.8KB"
+    assert human_size(1024) == "1.0KB"
+    assert human_size(1048576) == "1.0MB"
+}
+
+test "binary check reads only prefix" {
+    provide { std.sys.MemFs } {
+        let big = std.text.repeat("a", 8192)
+        big.push_byte(0)
+        std.sys.write_text("big.txt", big)?
+        assert !is_binary("big.txt")
+        std.sys.write_text("nul.txt", "\0abc")?
+        assert is_binary("nul.txt")
+    }
+}
+
+test "base name" {
+    assert base_name("/tmp/foo") == "foo"
+    assert base_name("/tmp/foo/") == "foo"
+    assert base_name("/") == ""
+}
