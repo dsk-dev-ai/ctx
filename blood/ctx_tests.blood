@@ -1,0 +1,164 @@
+namespace ctx
+
+priv fn has_file(result: ScanResult, rel: str) -> bool {
+    for f in result.files {
+        if f.rel == rel {
+            return true
+        }
+    }
+    false
+}
+
+priv fn rels_text(result: ScanResult) -> str {
+    let out = ""
+    for f in result.files {
+        out.push(f.rel)
+        out.push("\n")
+    }
+    out
+}
+
+test "basic scan and bundle" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("main.py", "print('hi')\n")?
+        std.sys.write_text("README.md", "# Hi\n")?
+        let result = scan(".", [], true, [], [], .None)
+        assert result.files.len() == 2
+        assert has_file(result, "main.py")
+        assert has_file(result, "README.md")
+        let text = bundle(result, "demo", "", true)
+        assert text.contains("# demo")
+        assert text.contains("## File index")
+        assert text.contains("## main.py")
+        assert text.contains("```python")
+        assert text.contains("print('hi')")
+    }
+}
+
+test "scan skips default ignores" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("app.py", "print(1)\n")?
+        std.sys.Fs.make_dir_all("node_modules")?
+        std.sys.write_text("node_modules/pkg.js", "x=1\n")?
+        std.sys.Fs.make_dir_all("__pycache__")?
+        std.sys.write_text("__pycache__/cache.pyc", "x")?
+        let result = scan(".", [], true, [], [], .None)
+        assert has_file(result, "app.py")
+        assert !has_file(result, "node_modules/pkg.js")
+        assert !has_file(result, "__pycache__/cache.pyc")
+    }
+}
+
+test "scan respects gitignore" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("app.py", "print(1)\n")?
+        std.sys.write_text("secret.env", "API_KEY=123\n")?
+        std.sys.write_text(".gitignore", "*.env\n")?
+        let result = scan(".", [], false, [], [], .None)
+        assert has_file(result, "app.py")
+        assert !has_file(result, "secret.env")
+    }
+}
+
+test "scan no gitignore flag" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("app.py", "print(1)\n")?
+        std.sys.write_text("secret.env", "API_KEY=123\n")?
+        std.sys.write_text(".gitignore", "*.env\n")?
+        let result = scan(".", [], true, [], [], .None)
+        assert has_file(result, "app.py")
+        assert has_file(result, "secret.env")
+    }
+}
+
+test "scan lang filter" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("a.py", "print(1)\n")?
+        std.sys.write_text("b.go", "package main\n")?
+        let result = scan(".", [], true, ["python"], [], .None)
+        assert has_file(result, "a.py")
+        assert !has_file(result, "b.go")
+    }
+}
+
+test "detect language" {
+    assert detect_language("x.py") == "Python"
+    assert detect_language("x.go") == "Go"
+    assert detect_language("x.unknown") == ""
+}
+
+test "gitignore patterns with negation" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("a.py", "x = 1\n")?
+        std.sys.write_text("x.tmp", "tmp\n")?
+        std.sys.write_text("keep.tmp", "keep\n")?
+        std.sys.Fs.make_dir_all("build")?
+        std.sys.write_text("build/gen.py", "y = 2\n")?
+        std.sys.write_text(".gitignore", "build/\n*.tmp\n!keep.tmp\n")?
+        let result = scan(".", [], false, [], [], .None)
+        assert has_file(result, "a.py")
+        assert has_file(result, "keep.tmp")
+        assert !has_file(result, "x.tmp")
+        assert !has_file(result, "build/gen.py")
+    }
+}
+
+test "is binary" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.write("img.bin", b"\x00\x01\x02")?
+        std.sys.write_text("text.txt", "hello world\n")?
+        assert is_binary("img.bin")
+        assert !is_binary("text.txt")
+    }
+}
+
+test "estimate tokens and line count" {
+    assert estimate_tokens("hello world") == 2
+    assert estimate_tokens("") == 1
+    assert line_count("a\nb\n") == 2
+    assert line_count("a\nb") == 2
+    assert line_count("a") == 1
+}
+
+test "bundle no header" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("a.txt", "content\n")?
+        let result = scan(".", [], true, [], [], .None)
+        let text = bundle(result, "demo", "", false)
+        assert !text.contains("## File index")
+        assert text.contains("## a.txt")
+    }
+}
+
+test "scan include exclude and max files" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("a.py", "a = 1\n")?
+        std.sys.write_text("b.go", "package main\n")?
+        let only_py = scan(".", [], true, [], ["*.py"], .None)
+        assert has_file(only_py, "a.py")
+        assert !has_file(only_py, "b.go")
+        let excluded = scan(".", ["b.go"], true, [], [], .None)
+        assert has_file(excluded, "a.py")
+        assert !has_file(excluded, "b.go")
+        let capped = scan(".", [], true, [], [], .Some(1))
+        assert capped.files.len() == 1
+    }
+}
+
+test "format helpers" {
+    assert format_commas(0) == "0"
+    assert format_commas(1234567) == "1,234,567"
+}
+
+test "parse args" {
+    let opts = match parse_args(["src", "-o", "out.md", "--lang", "python", "--lang", "go", "-x", "tests", "--max-files", "5", "--stdout"]) {
+        .Ok(v) => v,
+        .Err(_) => return,
+    }
+    assert opts.path == "src"
+    assert opts.output == "out.md"
+    assert opts.langs.len() == 2
+    assert opts.excludes.len() == 1
+    assert opts.max_files == .Some(5)
+    assert opts.to_stdout
+}

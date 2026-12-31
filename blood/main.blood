@@ -1,0 +1,322 @@
+namespace ctx
+
+priv const VERSION: str = "1.0.1"
+
+priv struct CliOptions {
+    path: str
+    output: str
+    no_header: bool
+    excludes: Vec<str>
+    no_gitignore: bool
+    langs: Vec<str>
+    includes: Vec<str>
+    max_files: Option<u64>
+    clipboard: bool
+    to_stdout: bool
+    files: bool
+    stats: bool
+    show_help: bool
+    show_version: bool
+}
+
+priv fn default_options() -> CliOptions {
+    CliOptions {
+        path: "."
+        output: ""
+        no_header: false
+        excludes: Vec.new()
+        no_gitignore: false
+        langs: Vec.new()
+        includes: Vec.new()
+        max_files: .None
+        clipboard: false
+        to_stdout: false
+        files: false
+        stats: false
+        show_help: false
+        show_version: false
+    }
+}
+
+priv fn help_text() -> str {
+    let out = ""
+    out.push("usage: ctx [-h] [-o OUTPUT] [--no-header] [-x EXCLUDE] [--no-gitignore]\n")
+    out.push("           [--lang LANG] [--include INCLUDE] [--max-files MAX_FILES]\n")
+    out.push("           [--clipboard] [--stdout] [--files] [--stats] [--version]\n")
+    out.push("           [path]\n")
+    out.push("\n")
+    out.push("Pack any project into a single file for your AI/LLM context. Zero dependencies.\n")
+    out.push("\n")
+    out.push("positional arguments:\n")
+    out.push("  path                  folder to bundle (default: .)\n")
+    out.push("\n")
+    out.push("options:\n")
+    out.push("  -h, --help            show this help message and exit\n")
+    out.push("  -o OUTPUT, --output OUTPUT\n")
+    out.push("                        write bundle to this file (default: <name>.ctx.md)\n")
+    out.push("  --no-header           omit the title + file index header\n")
+    out.push("  -x EXCLUDE, --exclude EXCLUDE\n")
+    out.push("                        extra gitignore-style path to exclude (repeatable)\n")
+    out.push("  --no-gitignore        ignore .gitignore files\n")
+    out.push("  --lang LANG           only these languages (repeatable)\n")
+    out.push("  --include INCLUDE     only these file globs (repeatable)\n")
+    out.push("  --max-files MAX_FILES\n")
+    out.push("                        cap the number of files bundled\n")
+    out.push("  --clipboard           copy the bundle to the clipboard\n")
+    out.push("  --stdout              print the bundle to stdout\n")
+    out.push("  --files               list the files that would be bundled\n")
+    out.push("  --stats               print a summary of files/lang/size only\n")
+    out.push("  --version             show program's version number and exit\n")
+    out
+}
+priv fn need_value(args: Vec<str>, i: u64, flag: str) -> Result<str, str> {
+    if i + 1 >= args.len() {
+        return .Err("argument ${flag}: expected one argument")
+    }
+    .Ok(args[i + 1].clone())
+}
+
+priv fn parse_args(args: Vec<str>) -> Result<CliOptions, str> {
+    let opts = default_options()
+    let i: u64 = 0
+    while i < args.len() {
+        let a = args[i].clone()
+        if a == "-h" || a == "--help" {
+            opts.show_help = true
+        } else if a == "--version" {
+            opts.show_version = true
+        } else if a == "--no-header" {
+            opts.no_header = true
+        } else if a == "--no-gitignore" {
+            opts.no_gitignore = true
+        } else if a == "--clipboard" {
+            opts.clipboard = true
+        } else if a == "--stdout" {
+            opts.to_stdout = true
+        } else if a == "--files" {
+            opts.files = true
+        } else if a == "--stats" {
+            opts.stats = true
+        } else if a == "-o" || a == "--output" {
+            match need_value(args, i, a) {
+                .Ok(v) => {
+                    opts.output = v
+                    i += 1
+                },
+                .Err(e) => return .Err(e),
+            }
+        } else if a == "-x" || a == "--exclude" {
+            match need_value(args, i, a) {
+                .Ok(v) => {
+                    opts.excludes.push(v)
+                    i += 1
+                },
+                .Err(e) => return .Err(e),
+            }
+        } else if a == "--lang" {
+            match need_value(args, i, a) {
+                .Ok(v) => {
+                    opts.langs.push(v)
+                    i += 1
+                },
+                .Err(e) => return .Err(e),
+            }
+        } else if a == "--include" {
+            match need_value(args, i, a) {
+                .Ok(v) => {
+                    opts.includes.push(v)
+                    i += 1
+                },
+                .Err(e) => return .Err(e),
+            }
+        } else if a == "--max-files" {
+            match need_value(args, i, a) {
+                .Ok(v) => {
+                    let n = std.num.parse_u64(v) catch {
+                        std.Malformed { .. } => return .Err("argument --max-files: invalid integer value: '${v}'"),
+                        std.Overflow { .. } => return .Err("argument --max-files: invalid integer value: '${v}'"),
+                    }
+                    opts.max_files = .Some(n)
+                    i += 1
+                },
+                .Err(e) => return .Err(e),
+            }
+        } else if a.starts_with("-") {
+            return .Err("unrecognized arguments: ${a}")
+        } else {
+            opts.path = a
+        }
+        i += 1
+    }
+    .Ok(opts)
+}
+
+priv fn base_name(path: str) -> str {
+    let end = path.len()
+    while end > 0 && path.byte(end - 1) == '/' {
+        end -= 1
+    }
+    let start = end
+    while start > 0 && path.byte(start - 1) != '/' {
+        start -= 1
+    }
+    path[start..end].clone()
+}
+
+priv fn pad_right(s: str, width: u64) -> str {
+    let out = ""
+    out.push(s)
+    let n = s.len()
+    while n < width {
+        out.push(" ")
+        n += 1
+    }
+    out
+}
+
+priv fn copy_with_command(program: str, args: Vec<str>, text: str) -> bool needs { std.sys.Process } {
+    let cmd = std.sys.command(program)
+    for a in args {
+        std.sys.arg(mut cmd, a)
+    }
+    let child = std.sys.spawn_stdin(cmd) catch { std.sys.IoError { .. } => return false }
+    child.write_all(std.bytes.of_str(text)) catch {
+        std.sys.IoError { .. } => {
+            child.abort()
+            return false
+        },
+    }
+    child.close_stdin()
+    let out = child.close() catch {
+        std.sys.IoError { .. } => return false
+    }
+    let _ = out
+    true
+}
+
+priv fn copy_to_clipboard(text: str) -> bool needs { std.sys.Process } {
+    if std.os.target() is .MacOs {
+        return copy_with_command("pbcopy", [], text)
+    }
+    if std.os.target() is .Windows {
+        let args = Vec.new<str>()
+        args.push("-NoProfile")
+        args.push("-Command")
+        args.push("Set-Clipboard -Value ([Console]::In.ReadToEnd())")
+        return copy_with_command("powershell", args, text)
+    }
+    if std.os.target() is .Linux {
+        if copy_with_command("xclip", ["-selection", "clipboard"], text) {
+            return true
+        }
+        return copy_with_command("xsel", ["-b"], text)
+    }
+    false
+}
+
+priv fn cmd_files(result: ScanResult) -> str {
+    let out = ""
+    for f in result.files {
+        out.push("  ${f.rel}")
+        if !f.lang.is_empty() {
+            out.push(" [${f.lang}]")
+        }
+        out.push("\n")
+    }
+    out
+}
+
+priv fn cmp_lang_count(a: (str, u64), b: (str, u64)) -> Ordering {
+    b.1.cmp(a.1)
+}
+
+priv fn cmd_stats(result: ScanResult) -> str {
+    let total_bytes: u64 = 0
+    let langs = Map.new<str, u64>()
+    for f in result.files {
+        total_bytes += f.size
+        let name = if f.lang.is_empty() { "?" } else { f.lang.clone() }
+        let n = langs.lookup(name) ?? 0
+        langs.insert(name, n + 1)
+    }
+    let out = "  Files:   ${result.files.len()}\n"
+    out.push("  Bytes:   ${format_commas(total_bytes)}\n")
+    out.push("  By language:\n")
+    let entries = langs.entries()
+    entries.sort_by { a, b => cmp_lang_count(a, b) }
+    for e in entries {
+        out.push("    ${pad_right(e.0, 14)} ${e.1}\n")
+    }
+    out
+}
+
+priv fn cmd_bundle(opts: CliOptions, result: ScanResult, root_name: str) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError } {
+    let count = result.files.len()
+    std.sys.Stdio.eprintln("\n  ${count} files  ·  ${result.binary_skipped} binary skipped  ·  ${result.skipped} ignored")
+    if count == 0 {
+        std.sys.Stdio.eprintln("  nothing to bundle")
+        return 1
+    }
+    let text = bundle(result, root_name, "", !opts.no_header)
+    let tokens = estimate_tokens(text)
+    let total_lines = line_count(text)
+    std.sys.Stdio.eprintln("  ~${format_commas(tokens)} tokens  ·  ${format_commas(total_lines)} lines")
+    if opts.to_stdout {
+        std.sys.Stdio.write_out(text)?
+        return 0
+    }
+    if opts.clipboard && copy_to_clipboard(text) {
+        std.sys.Stdio.eprintln("  ✓ copied to clipboard")
+        return 0
+    }
+    let out_path = if opts.output.is_empty() { "${root_name}.ctx.md" } else { opts.output }
+    std.sys.write_text(out_path, text)?
+    let abs = std.sys.Fs.resolve(out_path) catch { std.sys.IoError { .. } => out_path }
+    std.sys.Stdio.eprintln("  ✓ wrote ${abs}")
+    0
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let opts = match parse_args(args) {
+        .Ok(v) => v,
+        .Err(msg) => {
+            std.sys.Stdio.eprintln("ctx: error: ${msg}")
+            return 2
+        },
+    }
+    if opts.show_version {
+        std.sys.Stdio.write_out("ctx ${VERSION}\n")?
+        return 0
+    }
+    if opts.show_help {
+        std.sys.Stdio.write_out(help_text())?
+        return 0
+    }
+    let root = std.sys.Fs.resolve(opts.path) catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("✗ ${opts.path} is not a directory")
+            return 1
+        },
+    }
+    let st = std.sys.Fs.stat(root) catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("✗ ${opts.path} is not a directory")
+            return 1
+        },
+    }
+    if !(st.kind is .Dir) {
+        std.sys.Stdio.eprintln("✗ ${opts.path} is not a directory")
+        return 1
+    }
+    let result = scan(root, opts.excludes, opts.no_gitignore, opts.langs, opts.includes, opts.max_files)
+    if opts.files {
+        std.sys.Stdio.write_out(cmd_files(result))?
+    } else if opts.stats {
+        std.sys.Stdio.write_out(cmd_stats(result))?
+    } else {
+        let name = base_name(root)
+        return cmd_bundle(opts, result, name)?
+    }
+    0
+}
